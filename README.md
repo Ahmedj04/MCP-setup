@@ -69,6 +69,41 @@ pip install anthropic python-dotenv prompt-toolkit "mcp[cli]==1.8.0"
 python main.py
 ```
 
+## Switching from Claude (Anthropic) to Ollama (remote)
+
+Right now this codebase is Claude-specific (`core/claude.py` and direct Anthropic types in chat layers). To switch to Ollama remote models, make these changes:
+
+1. Add an Ollama client service (new file like `core/ollama.py`) that mirrors the methods used by `Chat`:
+   - `chat(...)`
+   - `add_user_message(...)`
+   - `add_assistant_message(...)`
+   - `text_from_message(...)`
+2. Refactor `core/chat.py` and `core/cli_chat.py` to depend on a provider-agnostic protocol/interface instead of importing Anthropic-only classes.
+3. Update `main.py` to select provider via env vars (e.g., `LLM_PROVIDER=anthropic|ollama`).
+4. Add Ollama env vars to `.env` docs:
+
+```bash
+LLM_PROVIDER=ollama
+OLLAMA_BASE_URL=http://<ollama-host>:11434
+OLLAMA_MODEL=llama3.1:8b
+# Optional if your remote gateway requires auth:
+OLLAMA_API_KEY=
+```
+
+5. If using the OpenAI-compatible endpoint (`/v1/chat/completions`), add the OpenAI SDK dependency and point `base_url` to your Ollama server.
+6. Map tool-call format:
+   - Anthropic tool blocks (`tool_use`) differ from OpenAI/Ollama tool calls (`tool_calls`).
+   - Update `ToolManager.execute_tool_requests(...)` integration so provider outputs are normalized before execution.
+7. Keep MCP client code unchanged (`mcp_client.py` / `mcp_server.py`), since only the LLM transport/provider needs swapping.
+
+### Minimal migration strategy
+
+- First, introduce a small abstraction layer (`LLMService`) and adapt `Claude` to it.
+- Then add `OllamaService` implementing the same interface.
+- Finally switch selection in `main.py` by environment variable.
+
+This lets you keep all CLI behavior and MCP tool plumbing while only replacing model provider logic.
+
 ## Usage
 
 ### Basic Interaction

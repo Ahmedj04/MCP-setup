@@ -1,5 +1,7 @@
+from typing import Any
 from anthropic import Anthropic
-from anthropic.types import Message
+
+from core.llm import LLMResponse, ToolRequest
 
 
 class Claude:
@@ -7,45 +9,30 @@ class Claude:
         self.client = Anthropic()
         self.model = model
 
-    def add_user_message(self, messages: list, message):
-        user_message = {
-            "role": "user",
-            "content": message.content
-            if isinstance(message, Message)
-            else message,
-        }
-        messages.append(user_message)
+    def add_user_message(self, messages: list[dict[str, Any]], message: Any):
+        messages.append({"role": "user", "content": message})
 
-    def add_assistant_message(self, messages: list, message):
-        assistant_message = {
-            "role": "assistant",
-            "content": message.content
-            if isinstance(message, Message)
-            else message,
-        }
-        messages.append(assistant_message)
-
-    def text_from_message(self, message: Message):
-        return "\n".join(
-            [block.text for block in message.content if block.type == "text"]
-        )
+    def add_assistant_message(
+        self, messages: list[dict[str, Any]], response: LLMResponse
+    ):
+        messages.append({"role": "assistant", "content": response.raw.content})
 
     def chat(
         self,
         messages,
         system=None,
         temperature=1.0,
-        stop_sequences=[],
+        stop_sequences=None,
         tools=None,
         thinking=False,
         thinking_budget=1024,
-    ) -> Message:
+    ) -> LLMResponse:
         params = {
             "model": self.model,
             "max_tokens": 8000,
             "messages": messages,
             "temperature": temperature,
-            "stop_sequences": stop_sequences,
+            "stop_sequences": stop_sequences or [],
         }
 
         if thinking:
@@ -61,4 +48,17 @@ class Claude:
             params["system"] = system
 
         message = self.client.messages.create(**params)
-        return message
+        text = "\n".join(
+            [block.text for block in message.content if block.type == "text"]
+        )
+        tool_requests = [
+            ToolRequest(id=block.id, name=block.name, input=block.input)
+            for block in message.content
+            if block.type == "tool_use"
+        ]
+        return LLMResponse(
+            text=text,
+            stop_reason=message.stop_reason or "end_turn",
+            tool_requests=tool_requests,
+            raw=message,
+        )
