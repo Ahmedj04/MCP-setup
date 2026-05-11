@@ -6,25 +6,41 @@ from contextlib import AsyncExitStack
 
 from mcp_client import MCPClient
 from core.claude import Claude
+from core.ollama import Ollama
 
 from core.cli_chat import CliChat
 from core.cli import CliApp
 
 load_dotenv()
 
-# Anthropic Config
+
+provider = os.getenv("LLM_PROVIDER", "anthropic").lower()
 claude_model = os.getenv("CLAUDE_MODEL", "")
 anthropic_api_key = os.getenv("ANTHROPIC_API_KEY", "")
+ollama_model = os.getenv("OLLAMA_MODEL", "")
+ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+ollama_api_key = os.getenv("OLLAMA_API_KEY", "ollama")
 
 
-assert claude_model, "Error: CLAUDE_MODEL cannot be empty. Update .env"
-assert anthropic_api_key, (
-    "Error: ANTHROPIC_API_KEY cannot be empty. Update .env"
-)
+if provider == "anthropic":
+    assert claude_model, "Error: CLAUDE_MODEL cannot be empty. Update .env"
+    assert anthropic_api_key, "Error: ANTHROPIC_API_KEY cannot be empty. Update .env"
+elif provider == "ollama":
+    assert ollama_model, "Error: OLLAMA_MODEL cannot be empty. Update .env"
+else:
+    raise ValueError("LLM_PROVIDER must be either 'anthropic' or 'ollama'")
 
 
 async def main():
-    claude_service = Claude(model=claude_model)
+    llm_service = (
+        Claude(model=claude_model)
+        if provider == "anthropic"
+        else Ollama(
+            model=ollama_model,
+            base_url=ollama_base_url,
+            api_key=ollama_api_key,
+        )
+    )
 
     server_scripts = sys.argv[1:]
     clients = {}
@@ -51,7 +67,7 @@ async def main():
         chat = CliChat(
             doc_client=doc_client,
             clients=clients,
-            claude_service=claude_service,
+            llm_service=llm_service,
         )
 
         cli = CliApp(chat)

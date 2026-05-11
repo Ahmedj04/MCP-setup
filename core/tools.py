@@ -2,7 +2,7 @@ import json
 from typing import Optional, Literal, List
 from mcp.types import CallToolResult, Tool, TextContent
 from mcp_client import MCPClient
-from anthropic.types import Message, ToolResultBlockParam
+from core.llm import LLMResponse
 
 
 class ToolManager:
@@ -40,7 +40,7 @@ class ToolManager:
         tool_use_id: str,
         text: str,
         status: Literal["success"] | Literal["error"],
-    ) -> ToolResultBlockParam:
+    ) -> dict:
         """Builds a tool result part dictionary."""
         return {
             "tool_use_id": tool_use_id,
@@ -51,13 +51,13 @@ class ToolManager:
 
     @classmethod
     async def execute_tool_requests(
-        cls, clients: dict[str, MCPClient], message: Message
-    ) -> List[ToolResultBlockParam]:
+        cls, clients: dict[str, MCPClient], message: LLMResponse
+    ) -> List[dict]:
         """Executes a list of tool requests against the provided clients."""
         tool_requests = [
-            block for block in message.content if block.type == "tool_use"
+            tool_request for tool_request in message.tool_requests
         ]
-        tool_result_blocks: list[ToolResultBlockParam] = []
+        tool_result_blocks: list[dict] = []
         for tool_request in tool_requests:
             tool_use_id = tool_request.id
             tool_name = tool_request.name
