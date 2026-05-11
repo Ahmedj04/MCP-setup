@@ -1,9 +1,7 @@
 from typing import List, Tuple
 from mcp.types import Prompt, PromptMessage
-from anthropic.types import MessageParam
-
 from core.chat import Chat
-from core.claude import Claude
+from core.llm import LLMService
 from mcp_client import MCPClient
 
 
@@ -12,9 +10,9 @@ class CliChat(Chat):
         self,
         doc_client: MCPClient,
         clients: dict[str, MCPClient],
-        claude_service: Claude,
+        llm_service: LLMService,
     ):
-        super().__init__(clients=clients, claude_service=claude_service)
+        super().__init__(clients=clients, llm_service=llm_service)
 
         self.doc_client: MCPClient = doc_client
 
@@ -33,13 +31,20 @@ class CliChat(Chat):
         return await self.doc_client.get_prompt(command, {"doc_id": doc_id})
 
     async def _extract_resources(self, query: str) -> str:
-        mentions = [word[1:] for word in query.split() if word.startswith("@")]
+        mentions = {
+            word[1:].strip(".,!?;:()[]{}\"'")
+            for word in query.split()
+            if word.startswith("@")
+        }
 
+        normalized_query = query.lower()
         doc_ids = await self.list_docs_ids()
         mentioned_docs: list[Tuple[str, str]] = []
 
         for doc_id in doc_ids:
-            if doc_id in mentions:
+            # Support both explicit @mentions and natural-language references like
+            # "What is in report.pdf?".
+            if doc_id in mentions or doc_id.lower() in normalized_query:
                 content = await self.get_doc_content(doc_id)
                 mentioned_docs.append((doc_id, content))
 
@@ -91,7 +96,7 @@ class CliChat(Chat):
 
 def convert_prompt_message_to_message_param(
     prompt_message: "PromptMessage",
-) -> MessageParam:
+) -> dict:
     role = "user" if prompt_message.role == "user" else "assistant"
 
     content = prompt_message.content
@@ -137,7 +142,7 @@ def convert_prompt_message_to_message_param(
 
 def convert_prompt_messages_to_message_params(
     prompt_messages: List[PromptMessage],
-) -> List[MessageParam]:
+) -> List[dict]:
     return [
         convert_prompt_message_to_message_param(msg) for msg in prompt_messages
     ]
