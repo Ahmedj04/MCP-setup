@@ -31,13 +31,20 @@ class CliChat(Chat):
         return await self.doc_client.get_prompt(command, {"doc_id": doc_id})
 
     async def _extract_resources(self, query: str) -> str:
-        mentions = [word[1:] for word in query.split() if word.startswith("@")]
+        mentions = {
+            word[1:].strip(".,!?;:()[]{}\"'")
+            for word in query.split()
+            if word.startswith("@")
+        }
 
+        normalized_query = query.lower()
         doc_ids = await self.list_docs_ids()
         mentioned_docs: list[Tuple[str, str]] = []
 
         for doc_id in doc_ids:
-            if doc_id in mentions:
+            # Support both explicit @mentions and natural-language references like
+            # "What is in report.pdf?".
+            if doc_id in mentions or doc_id.lower() in normalized_query:
                 content = await self.get_doc_content(doc_id)
                 mentioned_docs.append((doc_id, content))
 
